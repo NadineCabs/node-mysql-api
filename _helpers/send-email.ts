@@ -1,6 +1,7 @@
 import { Resend } from "resend";
 
-const resend = new Resend(process.env.RESEND_API_KEY);
+let resendClient: Resend | null = null;
+let didWarnMissingConfig = false;
 
 export default async function sendEmail({
   to,
@@ -8,16 +9,26 @@ export default async function sendEmail({
   html,
   from = process.env.EMAIL_FROM,
 }: any) {
-  if (!process.env.RESEND_API_KEY) {
-    throw new Error("RESEND_API_KEY is not set");
+  const resendApiKey = process.env.RESEND_API_KEY;
+
+  // Do not crash auth flows when email is not configured in deployment.
+  if (!resendApiKey || !from) {
+    if (!didWarnMissingConfig) {
+      console.warn(
+        "Email is not configured: set RESEND_API_KEY and EMAIL_FROM to enable outbound emails.",
+      );
+      didWarnMissingConfig = true;
+    }
+    return;
   }
-  if (!from) {
-    throw new Error("EMAIL_FROM is not set");
+
+  if (!resendClient) {
+    resendClient = new Resend(resendApiKey);
   }
 
   const overrideTo = process.env.TEST_EMAIL_TO || to;
 
-  await resend.emails.send({
+  await resendClient.emails.send({
     from,
     to: overrideTo,
     subject,
